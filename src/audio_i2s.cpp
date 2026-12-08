@@ -4,6 +4,7 @@
  */
 
 #include "audio_i2s.h"
+#include "globals.h"
 #include "storage.h"
 #include "hmi.h"
 #include <driver/i2s.h>
@@ -109,9 +110,18 @@ bool grabarAudioWAV(TipoGrabacionAudio tipo, const char *fechaHoraStr) {
 
     Serial.printf("[AUDIO] Iniciando ráfaga de 5s: %s\n", rutaArchivo);
 
+    if (mutexSPI != nullptr && xSemaphoreTake(mutexSPI, pdMS_TO_TICKS(5000)) != pdTRUE) {
+        Serial.println("[ERROR] Timeout esperando mutexSPI para grabar WAV.");
+        setLedErrorSD(true);
+        return false;
+    }
+
     File archivoWav = SD.open(rutaArchivo, FILE_WRITE);
     if (!archivoWav) {
         Serial.println("[ERROR] No se pudo crear el archivo WAV en la MicroSD.");
+        if (mutexSPI != nullptr) {
+            xSemaphoreGive(mutexSPI);
+        }
         setLedErrorSD(true);
         return false;
     }
@@ -142,6 +152,10 @@ bool grabarAudioWAV(TipoGrabacionAudio tipo, const char *fechaHoraStr) {
     archivoWav.flush();
     archivoWav.close();
 
+    if (mutexSPI != nullptr) {
+        xSemaphoreGive(mutexSPI);
+    }
+
     setLedKeepAlive(false);
     Serial.printf("[OK] Ráfaga de audio completada (%u muestras).\n", muestrasTotales);
     return true;
@@ -162,11 +176,14 @@ void tareaProcesamientoAudio(void *pvParameters) {
             bool esDisparoManual = banderaAudioManualWeb;
             banderaAudioManualWeb = false; // Consumir bandera manual
 
-            // Compuerta temporal: Aplica a disparos automáticos. Los manuales desde Web hacen bypass completo.
-            if (!esDisparoManual && !primerDisparoAudio && (ahora - ultimoDisparoAudio < AUDIO_COOLDOWN_MS)) {
+            bool disparoEsPIR = (!esDisparoManual && banderaPIRInterrupcion);
+            banderaPIRInterrupcion = false;
+
+            // Compuerta temporal: protege únicamente contra ráfagas repetidas por PIR.
+            // Los disparos periódicos de main.cpp (cada 5 min) y manuales Web pasan sin bloqueo.
+            if (disparoEsPIR && !primerDisparoAudio && (ahora - ultimoDisparoAudio < AUDIO_COOLDOWN_MS)) {
                 unsigned long segundosRestantes = (AUDIO_COOLDOWN_MS - (ahora - ultimoDisparoAudio)) / 1000;
-                Serial.printf("[AUDIO] Disparo ignorado por compuerta temporal (Cooldown activo: restan %lu s).\n", segundosRestantes);
-                banderaPIRInterrupcion = false;
+                Serial.printf("[AUDIO] Disparo PIR ignorado por compuerta temporal (Cooldown activo: restan %lu s).\n", segundosRestantes);
                 continue;
             }
 
@@ -174,17 +191,14 @@ void tareaProcesamientoAudio(void *pvParameters) {
                 Serial.println("[AUDIO] Disparo manual desde Dashboard Web: Bypass de compuerta temporal concedido.");
             }
 
+            // Marcar timestamp al inicio de la ráfaga (evita deriva de +5 s sobre la ventana)
             primerDisparoAudio = false;
+            ultimoDisparoAudio = ahora;
+
             char timestampBuffer[32];
             snprintf(timestampBuffer, sizeof(timestampBuffer), "%lu", ahora);
 
-            bool disparoEsPIR = (!esDisparoManual && banderaPIRInterrupcion);
-            banderaPIRInterrupcion = false;
-
             grabarAudioWAV(disparoEsPIR ? TipoGrabacionAudio::PIR : TipoGrabacionAudio::NORMAL, timestampBuffer);
-
-            // Actualizar marca de tiempo tras la ráfaga para garantizar ventana de enfriamiento de 5 min
-            ultimoDisparoAudio = millis();
         }
     }
 }

@@ -4,6 +4,7 @@
  */
 
 #include "storage.h"
+#include "globals.h"
 #include "hmi.h"
 #include <SPI.h>
 #include <SD.h>
@@ -90,17 +91,25 @@ bool asegurarEstructuraCarpetasSD() {
 bool guardarTelemetriaJSON(const char *jsonString) {
     bool exito = false;
 
-    // 1. Guardar en MicroSD si está disponible
+    // 1. Guardar en MicroSD si está disponible (protegido por mutexSPI contra Core 1)
     if (sdActiva) {
-        File f = SD.open("/data.json", FILE_APPEND);
-        if (f) {
-            f.println(jsonString);
-            f.flush();
-            f.close();
-            setLedErrorSD(false);
-            exito = true;
+        if (mutexSPI == nullptr || xSemaphoreTake(mutexSPI, pdMS_TO_TICKS(5000)) == pdTRUE) {
+            File f = SD.open("/data.json", FILE_APPEND);
+            if (f) {
+                f.println(jsonString);
+                f.flush();
+                f.close();
+                setLedErrorSD(false);
+                exito = true;
+            } else {
+                Serial.println("[ERROR] Error de escritura en MicroSD /data.json.");
+                setLedErrorSD(true);
+            }
+            if (mutexSPI != nullptr) {
+                xSemaphoreGive(mutexSPI);
+            }
         } else {
-            Serial.println("[ERROR] Error de escritura en MicroSD /data.json.");
+            Serial.println("[ERROR] Timeout esperando mutexSPI para escribir /data.json.");
             setLedErrorSD(true);
         }
     }

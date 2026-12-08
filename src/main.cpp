@@ -160,8 +160,10 @@ void setup() {
         1               // Core 1 dedicado al bus I2S
     );
 
-    // Primer muestreo de arranque
+    // Primer muestreo de arranque y desfase de 30 s para audio normal (evita contención SPI)
     ejecutarCicloTelemetria();
+    ultimoMuestreoMeteorologico = millis();
+    ultimoAudioNormal = ultimoMuestreoMeteorologico - (INTERVALO_AUDIO_NORMAL_MS - 30000UL);
 
     Serial.printf("[OK] Sistema InBeersa v%s listo y en ejecucion continua.\n", FIRMWARE_VERSION);
 }
