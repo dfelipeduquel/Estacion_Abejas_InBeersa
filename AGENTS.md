@@ -26,3 +26,8 @@
 ## Cifras y estados
 - Antes de escribir cualquier dato, cifra o estado de este proyecto, verifícalo en la fuente de verdad del autor (no pública) y usa el verbo exacto: VALIDADO, CONSTRUIDO, EN DESARROLLO, HOJA DE RUTA o DECLARADO.
 - Si no tienes acceso a esa fuente, pregunta; no lo afirmes.
+
+## Reportes y trazabilidad
+- Este repo es del ámbito `academico`. Todo reporte de sesión, auditoría o decisión (de código o no: visual, de marca, de campo) va al **hub privado de ese ámbito** (`academico-hq`), carpeta `reportes/`; no a este repo ni a la raíz. Con acceso al workspace de Daniel: ruta del hub en `ecosistema/mapa.yaml` de `ecosistema-hq`; ID nuevo, *front-matter* según `plantillas/reporte.md` y cierre con `python herramientas/cerrar.py` (en `ecosistema-hq`).
+- Sin acceso a ese hub: entrega el reporte completo en tu respuesta, con su *front-matter*, y di que debe guardarse en `academico-hq`. No lo dejes en otra carpeta.
+- La documentación técnica propia del repo (README, ARCHITECTURE, `docs/`) sí se queda aquí.
