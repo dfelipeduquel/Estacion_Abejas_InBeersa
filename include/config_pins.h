@@ -39,6 +39,8 @@
 // =============================================================================
 #define PIN_DHT_INTERNO       2    // J5 - Sensor DHT22 interior de colmena (Nido)
 #define PIN_DHT_EXTERNO      23    // J6 - Sensor DHT22 exterior (Ambiente)
+// PENDIENTE DE VERIFICACIÓN FÍSICA (2026-12-10): tools/calibracion usa GPIO 34 como
+// lluvia analógica (A0). Uso real en la PCB sin confirmar; no cambiar sin inspeccionarla.
 #define PIN_MQ135_GAS        34    // J3 - Sensor Gases / Calidad de Aire (ADC1_CH6)
 #define PIN_SENSOR_LLUVIA    35    // J8 - Sensor de lluvia por interrupción (Falling)
 
