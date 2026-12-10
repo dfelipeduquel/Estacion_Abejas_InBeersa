@@ -16,6 +16,7 @@ bool leerDHTExterno(float &temp, float &hum);
 float leerGasesMQ135();
 float calcularVPD(float temperatura, float humedadRelativa);
 bool actualizarHoraRTC(TelemetriaInBeersa &datos);
+bool obtenerTimestampRTCArchivo(char *fechaDir, size_t fechaDirLen, char *timestampStr, size_t timestampStrLen);
 bool sincronizarRTCPorNTP();
 void configurarInterrupcionesHardware();
 

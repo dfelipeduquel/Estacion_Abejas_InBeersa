@@ -6,6 +6,17 @@
 
 ---
 
+## [v2.3.3] - 2026-12-09 (Sprint Pre-Campo: Concurrencia SPI, Trazabilidad WAV y Anti-Deriva)
+
+### Cambios Implementados
+- **[P0] Protección Total de Concurrencia SPI (`src/storage.cpp`, `src/comms.cpp`):** Extendida la protección con `mutexSPI` a todas las operaciones `SD.*` restantes (`asegurarEstructuraCarpetasSD`, `limpiarRegistrosSD`, `obtenerUltimosRegistrosJSON` y `/descargar-datos`).
+- **[P1] Nombrado de WAV con Timestamp RTC (`src/audio_i2s.cpp`, `src/sensors.cpp`, `include/sensors.h`):** Añadido `obtenerTimestampRTCArchivo()` para nombrar los archivos como `YYYYMMDD_HHMMSS_N<NNNN>.wav` (o `_P<NNNN>.wav` en disparos PIR), con fallback automático a `millis()` solo si `!rtcValido`.
+- **[P1] Enriquecimiento de `/data.json` (`src/comms.cpp`, `src/main.cpp`, `include/globals.h`):** Agregados los campos `"PIR_Tot"`, `"Uptime"`, `"DHT_OK"` y `"FW"` al JSON local sin romper compatibilidad con el Dashboard Web ni Ubidots.
+- **[P1] Reducción de Jitter MQTT y Deriva Temporal (`src/comms.cpp`, `src/main.cpp`):** Configurado `mqttClient.setSocketTimeout(3)`, temporizadores con catch-up controlado (`+= INTERVALO_MUESTREO_MS` con guarda anti-saltos) y resincronización NTP automática cada 24 h cuando hay enlace Wi-Fi STA.
+- **[P2] Subcarpetas Diarias en MicroSD (`src/audio_i2s.cpp`):** Almacenamiento de audios en `/Audios_Normal/YYYY-MM-DD/` (y `/Audios_PIR/YYYY-MM-DD/`) creando la carpeta diaria bajo `mutexSPI` para evitar degradación $O(N)$ de FAT32.
+
+---
+
 ## [v2.0.0] - Migración Integral de MicroPython a C++17 Modular
 
 ### 1. Motivación y Diagnóstico del Código Legacy (MicroPython)

@@ -227,6 +227,26 @@ bool actualizarHoraRTC(TelemetriaInBeersa &datos) {
     return true;
 }
 
+bool obtenerTimestampRTCArchivo(char *fechaDir, size_t fechaDirLen, char *timestampStr, size_t timestampStrLen) {
+    if (!rtc.isrunning()) {
+        return false;
+    }
+
+    DateTime now = rtc.now();
+    if (now.year() < 2024) {
+        return false;
+    }
+
+    if (fechaDir != nullptr && fechaDirLen > 0) {
+        snprintf(fechaDir, fechaDirLen, "%04d-%02d-%02d", now.year(), now.month(), now.day());
+    }
+    if (timestampStr != nullptr && timestampStrLen > 0) {
+        snprintf(timestampStr, timestampStrLen, "%04d%02d%02d_%02d%02d%02d",
+                 now.year(), now.month(), now.day(), now.hour(), now.minute(), now.second());
+    }
+    return true;
+}
+
 bool sincronizarRTCPorNTP() {
     Serial.println("[NTP] Sincronizando RTC con pool.ntp.org...");
     configTime(-5 * 3600, 0, "pool.ntp.org", "time.google.com");

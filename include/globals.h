@@ -30,6 +30,7 @@ struct TelemetriaInBeersa {
     uint8_t llovio;        // 1 = gotas detectadas en el periodo, 0 = seco
     uint32_t eventosPIRTotal; // Contador acumulado de eventos en piquera
     bool rtcValido;        // Estado de sincronización del RTC
+    bool dhtInternoOk;     // true = lectura DHT22 real, false = valor retenido por filtro
     bool sdValida;         // Estado de la memoria MicroSD
     bool wifiValido;       // Estado del enlace WiFi
     bool mqttValido;       // Estado del enlace al broker MQTT

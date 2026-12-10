@@ -54,6 +54,8 @@ Estacion_InBeersa/
 ├── docs/
 │   ├── CHANGELOG.md
 │   ├── DOSSIER_MIGRACION.md
+│   ├── ESTADO_ACTUAL_ESTACION_v2.3.2.md
+│   ├── INFORME_ANALISIS_PRUEBA_81H_v2.3.1.md
 │   └── INFORME_CERTIFICACION_NOCTURNA.md
 ├── platformio.ini
 └── LICENSE
@@ -101,9 +103,11 @@ Consulte [tools/calibracion/README.md](tools/calibracion/README.md) para los mod
 
 ## Documentación Técnica
 
+- [Estado Actual de la Estación (v2.3.2)](docs/ESTADO_ACTUAL_ESTACION_v2.3.2.md)
+- [Informe de Análisis — Prueba Continua 81.13 h (v2.3.1)](docs/INFORME_ANALISIS_PRUEBA_81H_v2.3.1.md)
 - [Bitácora de Ingeniería (Changelog)](docs/CHANGELOG.md)
 - [Dossier de Migración MicroPython → C++17](docs/DOSSIER_MIGRACION.md)
-- [Informe de Certificación en Campo](docs/INFORME_CERTIFICACION_NOCTURNA.md)
+- [Informe de Certificación Nocturna (v2.2.1)](docs/INFORME_CERTIFICACION_NOCTURNA.md)
 
 ---
 

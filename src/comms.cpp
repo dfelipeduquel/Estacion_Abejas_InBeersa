@@ -552,12 +552,27 @@ static void configurarRutasServidorWeb() {
 
     // 4. Descarga Directa del Dataset JSON
     servidorWeb.on("/descargar-datos", HTTP_GET, []() {
-        if (esSDDisponible() && SD.exists("/data.json")) {
-            File f = SD.open("/data.json", FILE_READ);
-            servidorWeb.sendHeader("Content-Disposition", "attachment; filename=\"inbeersa_data.json\"");
-            servidorWeb.streamFile(f, "application/json");
-            f.close();
-        } else if (LittleFS.exists("/telemetria_backup.json")) {
+        if (esSDDisponible()) {
+            if (mutexSPI == nullptr || xSemaphoreTake(mutexSPI, pdMS_TO_TICKS(5000)) == pdTRUE) {
+                if (SD.exists("/data.json")) {
+                    File f = SD.open("/data.json", FILE_READ);
+                    servidorWeb.sendHeader("Content-Disposition", "attachment; filename=\"inbeersa_data.json\"");
+                    servidorWeb.streamFile(f, "application/json");
+                    f.close();
+                    if (mutexSPI != nullptr) {
+                        xSemaphoreGive(mutexSPI);
+                    }
+                    return;
+                }
+                if (mutexSPI != nullptr) {
+                    xSemaphoreGive(mutexSPI);
+                }
+            } else {
+                servidorWeb.send(503, "text/plain", "Bus SPI ocupado, intente nuevamente.");
+                return;
+            }
+        }
+        if (LittleFS.exists("/telemetria_backup.json")) {
             File f = LittleFS.open("/telemetria_backup.json", FILE_READ);
             servidorWeb.sendHeader("Content-Disposition", "attachment; filename=\"inbeersa_backup.json\"");
             servidorWeb.streamFile(f, "application/json");
@@ -643,6 +658,7 @@ void inicializarComunicaciones() {
     // 4. Servidor MQTT Ubidots
     mqttClient.setServer(UBIDOTS_BROKER, UBIDOTS_PORT);
     mqttClient.setBufferSize(512);
+    mqttClient.setSocketTimeout(3);
 
     // 5. Configurar endpoints del Servidor Web
     configurarRutasServidorWeb();
@@ -655,6 +671,8 @@ void procesarComunicaciones() {
     servidorWeb.handleClient();
 
     static bool wifiConectadoPrevio = false;
+    static unsigned long ultimaSyncNTP = 0;
+    const unsigned long INTERVALO_RESYNC_NTP_MS = 86400000UL; // 24 horas
 
     // 2. Gestión de reconexión WiFi en modo STA
     if (WiFi.status() != WL_CONNECTED) {
@@ -685,6 +703,11 @@ void procesarComunicaciones() {
 
         // Automatización NTP: Sincronizar RTC DS1307 al enlazar a WiFi
         Serial.println("[NTP] Enlace WiFi detectado. Sincronizando RTC DS1307 con servidores de tiempo...");
+        sincronizarRTCPorNTP();
+        ultimaSyncNTP = millis();
+    } else if (millis() - ultimaSyncNTP >= INTERVALO_RESYNC_NTP_MS) {
+        ultimaSyncNTP = millis();
+        Serial.println("[NTP] Resincronización periódica (24 h) del RTC DS1307...");
         sincronizarRTCPorNTP();
     }
 
@@ -744,9 +767,10 @@ bool publicarUbidotsMQTT(const TelemetriaInBeersa &datos) {
 
 bool publicarHiveMQFallback(const TelemetriaInBeersa &datos, char *jsonBufferOut, size_t bufferSize) {
     snprintf(jsonBufferOut, bufferSize,
-        "{\"colmena\":\"%s\",\"Fecha\":\"%s\",\"Hora\":\"%s\",\"TempI\":%.1f,\"HumedadI\":%.1f,\"VPD\":%.2f,\"PIR\":%d,\"Lluvia\":%d}",
+        "{\"colmena\":\"%s\",\"Fecha\":\"%s\",\"Hora\":\"%s\",\"TempI\":%.1f,\"HumedadI\":%.1f,\"VPD\":%.2f,\"PIR\":%d,\"PIR_Tot\":%u,\"Lluvia\":%d,\"Uptime\":%u,\"DHT_OK\":%d,\"FW\":\"%s\"}",
         datos.colmena, datos.fecha, datos.hora,
         datos.tempInterna, datos.humInterna, datos.vpdInterno,
-        datos.pirDetectado, datos.llovio);
+        datos.pirDetectado, datos.eventosPIRTotal, datos.llovio,
+        datos.uptimeSeg, datos.dhtInternoOk ? 1 : 0, FIRMWARE_VERSION);
     return true;
 }

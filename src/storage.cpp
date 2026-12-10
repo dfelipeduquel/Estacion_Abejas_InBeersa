@@ -79,11 +79,20 @@ bool esSDDisponible() {
 bool asegurarEstructuraCarpetasSD() {
     if (!sdActiva) return false;
 
+    if (mutexSPI != nullptr && xSemaphoreTake(mutexSPI, pdMS_TO_TICKS(5000)) != pdTRUE) {
+        Serial.println("[ERROR] Timeout esperando mutexSPI en asegurarEstructuraCarpetasSD.");
+        return false;
+    }
+
     if (!SD.exists("/Audios_Normal")) {
         SD.mkdir("/Audios_Normal");
     }
     if (!SD.exists("/Audios_PIR")) {
         SD.mkdir("/Audios_PIR");
+    }
+
+    if (mutexSPI != nullptr) {
+        xSemaphoreGive(mutexSPI);
     }
     return true;
 }
@@ -134,16 +143,23 @@ bool guardarTelemetriaJSON(const char *jsonString) {
 bool limpiarRegistrosSD() {
     bool ok = false;
     if (sdActiva) {
-        if (SD.exists("/data.json")) {
-            SD.remove("/data.json");
+        if (mutexSPI == nullptr || xSemaphoreTake(mutexSPI, pdMS_TO_TICKS(5000)) == pdTRUE) {
+            if (SD.exists("/data.json")) {
+                SD.remove("/data.json");
+            }
+            File f = SD.open("/data.json", FILE_WRITE);
+            if (f) {
+                f.close();
+                Serial.println("[STORAGE] Archivo /data.json reinicializado en MicroSD.");
+                ok = true;
+            }
+            if (mutexSPI != nullptr) {
+                xSemaphoreGive(mutexSPI);
+            }
+            asegurarEstructuraCarpetasSD();
+        } else {
+            Serial.println("[ERROR] Timeout esperando mutexSPI en limpiarRegistrosSD.");
         }
-        File f = SD.open("/data.json", FILE_WRITE);
-        if (f) {
-            f.close();
-            Serial.println("[STORAGE] Archivo /data.json reinicializado en MicroSD.");
-            ok = true;
-        }
-        asegurarEstructuraCarpetasSD();
     }
     if (littleFsActivo) {
         if (LittleFS.exists("/telemetria_backup.json")) {
@@ -155,19 +171,34 @@ bool limpiarRegistrosSD() {
 
 String obtenerUltimosRegistrosJSON(size_t maxLineas) {
     File f;
-    if (sdActiva && SD.exists("/data.json")) {
-        f = SD.open("/data.json", FILE_READ);
-    } else if (littleFsActivo && LittleFS.exists("/telemetria_backup.json")) {
+    bool usandoSD = false;
+    if (sdActiva) {
+        if (mutexSPI == nullptr || xSemaphoreTake(mutexSPI, pdMS_TO_TICKS(5000)) == pdTRUE) {
+            if (SD.exists("/data.json")) {
+                f = SD.open("/data.json", FILE_READ);
+                usandoSD = true;
+            } else if (mutexSPI != nullptr) {
+                xSemaphoreGive(mutexSPI);
+            }
+        }
+    }
+    if (!f && littleFsActivo && LittleFS.exists("/telemetria_backup.json")) {
         f = LittleFS.open("/telemetria_backup.json", FILE_READ);
     }
 
     if (!f) {
+        if (usandoSD && mutexSPI != nullptr) {
+            xSemaphoreGive(mutexSPI);
+        }
         return "[]";
     }
 
     size_t tamano = f.size();
     if (tamano == 0) {
         f.close();
+        if (usandoSD && mutexSPI != nullptr) {
+            xSemaphoreGive(mutexSPI);
+        }
         return "[]";
     }
 
@@ -190,6 +221,9 @@ String obtenerUltimosRegistrosJSON(size_t maxLineas) {
         }
     }
     f.close();
+    if (usandoSD && mutexSPI != nullptr) {
+        xSemaphoreGive(mutexSPI);
+    }
 
     String resultado = "[";
     for (size_t i = 0; i < lineas.size(); i++) {

@@ -58,7 +58,7 @@ void ejecutarCicloTelemetria() {
     actualizarHoraRTC(telemetriaActual);
 
     // 2. Adquirir Sensor DHT22 Interno (Nido de Melipona)
-    leerDHTInterno(telemetriaActual.tempInterna, telemetriaActual.humInterna);
+    telemetriaActual.dhtInternoOk = leerDHTInterno(telemetriaActual.tempInterna, telemetriaActual.humInterna);
 
     // 3. Adquirir Sensor DHT22 Externo (El driver lo gestiona si está habilitado en config_pins.h)
     bool extOk = leerDHTExterno(telemetriaActual.tempExterna, telemetriaActual.humExterna);
@@ -183,15 +183,21 @@ void loop() {
         toggleKeepAlive();
     }
 
-    // 3. Ciclo periódico de adquisición meteorológica
+    // 3. Ciclo periódico de adquisición meteorológica (catch-up controlado anti-deriva)
     if (ahora - ultimoMuestreoMeteorologico >= INTERVALO_MUESTREO_MS) {
-        ultimoMuestreoMeteorologico = ahora;
+        ultimoMuestreoMeteorologico += INTERVALO_MUESTREO_MS;
+        if (ahora - ultimoMuestreoMeteorologico >= INTERVALO_MUESTREO_MS) {
+            ultimoMuestreoMeteorologico = ahora;
+        }
         ejecutarCicloTelemetria();
     }
 
     // 4. Disparo de grabación de audio de rutina ("Audio Normal")
     if (ahora - ultimoAudioNormal >= INTERVALO_AUDIO_NORMAL_MS) {
-        ultimoAudioNormal = ahora;
+        ultimoAudioNormal += INTERVALO_AUDIO_NORMAL_MS;
+        if (ahora - ultimoAudioNormal >= INTERVALO_AUDIO_NORMAL_MS) {
+            ultimoAudioNormal = ahora;
+        }
         if (semaforoGrabacionAudio != nullptr) {
             xSemaphoreGive(semaforoGrabacionAudio);
         }

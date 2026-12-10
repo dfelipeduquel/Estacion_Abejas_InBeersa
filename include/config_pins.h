@@ -9,7 +9,7 @@
 #include <Arduino.h>
 
 // Versión unificada del firmware
-#define FIRMWARE_VERSION "2.3.2"
+#define FIRMWARE_VERSION "2.3.3"
 
 #if __has_include("secrets.h")
     #include "secrets.h"

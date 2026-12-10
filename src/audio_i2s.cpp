@@ -6,6 +6,7 @@
 #include "audio_i2s.h"
 #include "globals.h"
 #include "storage.h"
+#include "sensors.h"
 #include "hmi.h"
 #include <driver/i2s.h>
 #include <SD.h>
@@ -99,13 +100,28 @@ bool grabarAudioWAV(TipoGrabacionAudio tipo, const char *fechaHoraStr) {
         return false;
     }
 
-    char rutaArchivo[96];
+    char fechaDir[16] = {0};
+    char rtcTimestamp[24] = {0};
+    bool rtcValido = obtenerTimestampRTCArchivo(fechaDir, sizeof(fechaDir), rtcTimestamp, sizeof(rtcTimestamp));
+
+    char carpetaDia[48] = {0};
+    char rutaArchivo[96] = {0};
     if (tipo == TipoGrabacionAudio::NORMAL) {
         contadorAudiosNormal++;
-        snprintf(rutaArchivo, sizeof(rutaArchivo), "/Audios_Normal/AudioNormal%u_%s.wav", contadorAudiosNormal, fechaHoraStr);
+        if (rtcValido) {
+            snprintf(carpetaDia, sizeof(carpetaDia), "/Audios_Normal/%s", fechaDir);
+            snprintf(rutaArchivo, sizeof(rutaArchivo), "%s/%s_N%04u.wav", carpetaDia, rtcTimestamp, contadorAudiosNormal);
+        } else {
+            snprintf(rutaArchivo, sizeof(rutaArchivo), "/Audios_Normal/AudioNormal%u_%s.wav", contadorAudiosNormal, fechaHoraStr);
+        }
     } else {
         contadorAudiosPIR++;
-        snprintf(rutaArchivo, sizeof(rutaArchivo), "/Audios_PIR/AudioPIR%u_%s.wav", contadorAudiosPIR, fechaHoraStr);
+        if (rtcValido) {
+            snprintf(carpetaDia, sizeof(carpetaDia), "/Audios_PIR/%s", fechaDir);
+            snprintf(rutaArchivo, sizeof(rutaArchivo), "%s/%s_P%04u.wav", carpetaDia, rtcTimestamp, contadorAudiosPIR);
+        } else {
+            snprintf(rutaArchivo, sizeof(rutaArchivo), "/Audios_PIR/AudioPIR%u_%s.wav", contadorAudiosPIR, fechaHoraStr);
+        }
     }
 
     Serial.printf("[AUDIO] Iniciando ráfaga de 5s: %s\n", rutaArchivo);
@@ -114,6 +130,10 @@ bool grabarAudioWAV(TipoGrabacionAudio tipo, const char *fechaHoraStr) {
         Serial.println("[ERROR] Timeout esperando mutexSPI para grabar WAV.");
         setLedErrorSD(true);
         return false;
+    }
+
+    if (carpetaDia[0] != '\0' && !SD.exists(carpetaDia)) {
+        SD.mkdir(carpetaDia);
     }
 
     File archivoWav = SD.open(rutaArchivo, FILE_WRITE);
