@@ -28,6 +28,7 @@
 - Si no tienes acceso a esa fuente, pregunta; no lo afirmes.
 
 ## Reportes y trazabilidad
-- Este repo es del ámbito `academico`. Todo reporte de sesión, auditoría o decisión (de código o no: visual, de marca, de campo) va al **hub privado de ese ámbito** (`academico-hq`), carpeta `reportes/`; no a este repo ni a la raíz. Con acceso al workspace de Daniel: ruta del hub en `ecosistema/mapa.yaml` de `ecosistema-hq`; ID nuevo, *front-matter* según `plantillas/reporte.md` y cierre con `python herramientas/cerrar.py` (en `ecosistema-hq`).
-- Sin acceso a ese hub: entrega el reporte completo en tu respuesta, con su *front-matter*, y di que debe guardarse en `academico-hq`. No lo dejes en otra carpeta.
+- Este repo es del ámbito `academico`. Todo reporte de sesión, auditoría o decisión (de código o no: visual, de marca, de campo) va al **hub privado de ese ámbito** (`academico-hq`), en `reportes/`; no a este repo ni a la raíz.
+- **Escríbelo como archivo, no solo en tu respuesta.** Pasos: (1) lee `ecosistema/mapa.yaml` de `ecosistema-hq` (carpeta `00_Ecosistema_HQ`, hermana de las carpetas de proyectos en `Developer/`) y toma la `ruta` del hub `academico-hq`; (2) copia `plantillas/reporte.md` de ese hub a `reportes/<ID>_<Titulo>_<AAAA-MM-DD>.md` con **todos** sus campos (`id, fecha, tipo: Reporte, ambito, estado, clasificacion`; no inventes otros valores); (3) el `id` es el siguiente libre del prefijo que usa el hub (mira su `INDICE.md`; nunca reutilices uno); (4) ejecuta `python herramientas/cerrar.py` en `ecosistema-hq` y corrige lo que falle. Sin commit ni push salvo orden de Daniel.
+- Solo si no tienes acceso al disco de Daniel: entrega el reporte completo en tu respuesta con su *front-matter* y di que debe guardarse en `academico-hq`.
 - La documentación técnica propia del repo (README, ARCHITECTURE, `docs/`) sí se queda aquí.
