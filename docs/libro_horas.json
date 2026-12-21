@@ -1,0 +1,112 @@
+{
+  "version_esquema": 1,
+  "estacion": "InBeersa",
+  "dispositivo_ubidots": "inbeersa-nodo01",
+  "zona_horaria": "America/Bogota (UTC-5, sin horario de verano); el RTC guarda hora local",
+  "regla": {
+    "hueco_max_s": 7200,
+    "texto": "hueco <= 2 h = funcionamiento; > 2 h = interrupcion (no cuenta)"
+  },
+  "fuentes": [
+    {
+      "id": "sd-2026-12-19",
+      "tipo": "sd_ndjson",
+      "archivo": "2026-12-12_a_19_Despliegue_Continuo_161h/inbeersa_data_2026-12-19.json",
+      "sha256": "7684f9645cc2b93e7bde1b4ec4e4f087dc9faa3a4878f9c99be7ff8df13abb16",
+      "registros": 2928,
+      "inicio": "2026-11-12T13:12:39-05:00",
+      "fin": "2026-12-19T08:13:42-05:00"
+    }
+  ],
+  "tramos": [
+    {
+      "n": 1,
+      "inicio": "2026-11-12T13:12:39-05:00",
+      "fin": "2026-11-15T23:24:05-05:00",
+      "funcion_s": 295886,
+      "horas": 82.19,
+      "registros": 991
+    },
+    {
+      "n": 2,
+      "inicio": "2026-12-02T01:22:40-05:00",
+      "fin": "2026-12-02T01:22:40-05:00",
+      "funcion_s": 0,
+      "horas": 0.0,
+      "registros": 1
+    },
+    {
+      "n": 3,
+      "inicio": "2026-12-12T15:04:43-05:00",
+      "fin": "2026-12-21T16:05:12-05:00",
+      "funcion_s": 781229,
+      "horas": 217.01,
+      "registros": 1936,
+      "declarado_s": 201090
+    }
+  ],
+  "interrupciones": [
+    {
+      "desde": "2026-11-15T23:24:05-05:00",
+      "hasta": "2026-12-02T01:22:40-05:00",
+      "horas": 385.98,
+      "tipo": "interrupcion"
+    },
+    {
+      "desde": "2026-12-02T01:22:40-05:00",
+      "hasta": "2026-12-12T15:04:43-05:00",
+      "horas": 253.7,
+      "tipo": "interrupcion"
+    }
+  ],
+  "continuidad_declarada": [
+    {
+      "desde": "2026-12-19T08:13:42-05:00",
+      "hasta": "2026-12-21T16:05:12-05:00",
+      "segundos_aportados": 201090,
+      "por": "Daniel Felipe Duque Lizarralde",
+      "declarado_el": "2026-12-21T16:05:12-05:00",
+      "texto": "Declaracion verbal en la sesion: la estacion siguio funcionando de corrido, sin interrupciones, hasta el momento de la declaracion. Sin registros medidos que lo respalden."
+    }
+  ],
+  "totales": {
+    "funcion_s": 1077115,
+    "funcion_h": 299.2,
+    "con_dato_s": 876025,
+    "con_dato_h": 243.34,
+    "declarado_s": 201090,
+    "declarado_h": 55.86,
+    "interrupcion_h": 639.68,
+    "registros": 2928,
+    "lecturas_invalidas": 3,
+    "primer_dato": "2026-11-12T13:12:39-05:00",
+    "ultimo_dato": "2026-12-19T08:13:42-05:00",
+    "corte": "2026-12-21T16:05:12-05:00"
+  },
+  "racha_vigente": {
+    "inicio": "2026-12-12T15:04:43-05:00",
+    "fin": "2026-12-21T16:05:12-05:00",
+    "segundos": 781229,
+    "horas": 217.01,
+    "declarada_s": 201090
+  },
+  "descartados": [
+    {
+      "fuente": "sd-2026-12-19",
+      "marca": "2026-05-10T08:54:31-05:00",
+      "motivo": "anterior a descartar_antes (RTC/banco)"
+    },
+    {
+      "fuente": "sd-2026-12-19",
+      "marca": "2026-05-10T08:55:41-05:00",
+      "motivo": "anterior a descartar_antes (RTC/banco)"
+    }
+  ],
+  "semilla_firmware": {
+    "HORAS_FUNC_BASE_S": 1077115,
+    "HORAS_RACHA_BASE_S": 781229,
+    "HORAS_SEMILLA_EPOCH": 1797869112,
+    "referencia": "2026-12-21T16:05:12-05:00",
+    "nota": "Copiar a include/config_pins.h antes de flashear. Es cota inferior: si Ubidots confirma que la estacion siguio en marcha, agregar su exportacion a docs/fuentes_horas.json y regenerar para actualizar las tres constantes."
+  }
+}

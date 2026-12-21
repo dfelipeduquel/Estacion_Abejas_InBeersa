@@ -9,7 +9,7 @@
 #include <Arduino.h>
 
 // Versión unificada del firmware
-#define FIRMWARE_VERSION "2.3.3"
+#define FIRMWARE_VERSION "2.5.0-rc1"
 
 #if __has_include("secrets.h")
     #include "secrets.h"
@@ -23,6 +23,35 @@
     #define SECRET_UBIDOTS_DEVICE  "inbeersa-nodo01"
     #define SECRET_NOMBRE_COLMENA  "Colmena InBeersa 01"
 #endif
+
+// Credenciales de administración/OTA (HTTP Basic + ArduinoOTA). Definir en include/secrets.h.
+// Si falta SECRET_OTA_PASS se reutiliza la clave del AP (funciona, pero se recomienda una clave distinta).
+#ifndef SECRET_OTA_USER
+    #define SECRET_OTA_USER        "inbeersa"
+#endif
+#ifndef SECRET_OTA_PASS
+    #warning "SECRET_OTA_PASS no definido en secrets.h: OTA/admin usara la clave del AP (SECRET_AP_PASS)."
+    #define SECRET_OTA_PASS        SECRET_AP_PASS
+#endif
+#define OTA_HOSTNAME               "inbeersa"
+
+// Watchdog de la tarea loop() (s). Holgado: cubre NTP/Wi-Fi/SD lentos; la subida OTA lo alimenta durante la carga.
+#define WDT_LOOP_TIMEOUT_S         60
+
+// Semilla del contador de horas (regla común, hueco <= 2 h). FUENTE: docs/libro_horas.json (bloque "semilla_firmware"),
+// generado por tools/analisis/libro_horas.py. NO editar a mano: regenerar y copiar las tres constantes juntas.
+//  - HORAS_FUNC_BASE_S:   horas totales de la estación (s) hasta la referencia.
+//  - HORAS_RACHA_BASE_S:  racha continua vigente (s) hasta la referencia.
+//  - HORAS_SEMILLA_EPOCH: marca (epoch de la hora local del RTC) del último dato de la referencia; 0 = sin referencia.
+// Referencia actual: 2026-12-21 16:05:12 = último dato medido de la SD (2026-12-19 08:13:42) + 55.86 h de CONTINUIDAD DECLARADA
+// por Daniel (sin registros medidos). Es la mejor cifra disponible, no una medición: reemplazarla por datos (SD o exportación de
+// Ubidots, ver docs/fuentes_horas.json) y regenerar ANTES de flashear. El primer ciclo tras flashear mide el hueco contra
+// HORAS_SEMILLA_EPOCH: <= 2 h continúa la racha; > 2 h la reinicia y suma la interrupción (si se flashea tarde, regenerar con
+// `--declarar-hasta ahora` o con datos recientes para no perder horas).
+// Solo se aplican si no hay ningún registro válido en NVS/SD. En una estación nueva poner las tres en 0.
+#define HORAS_FUNC_BASE_S          1077115ULL
+#define HORAS_RACHA_BASE_S         781229ULL
+#define HORAS_SEMILLA_EPOCH        1797869112UL
 
 // =============================================================================
 // FLAGS DE ACONDICIONAMIENTO DE SENSORES CONECTADOS (HARDWARE REAL)

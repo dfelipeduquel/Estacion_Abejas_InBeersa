@@ -6,6 +6,9 @@
 #include "comms.h"
 #include "sensors.h"
 #include "storage.h"
+#include "ota.h"
+#include "security.h"
+#include "horas_persist.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <PubSubClient.h>
@@ -13,6 +16,12 @@
 #include <ESPmDNS.h>
 #include <SD.h>
 #include <LittleFS.h>
+
+// WPA2-PSK exige 8..63 caracteres; por debajo de 8 el SoftAP no arranca. Se exige >= 8 en compilación y se avisa < 12.
+static_assert(sizeof(FALLBACK_AP_PASS) - 1 >= 8, "SECRET_AP_PASS debe tener al menos 8 caracteres (WPA2-PSK)");
+static_assert(sizeof(FALLBACK_AP_PASS) - 1 <= 63, "SECRET_AP_PASS debe tener como maximo 63 caracteres (WPA2-PSK)");
+static const size_t AP_CLAVE_MIN_RECOMENDADA = 12; // Por debajo se emite aviso en el puerto serie
+static const uint8_t AP_MAX_CLIENTES = 3; // Menos clientes = menos superficie y menos carga sobre el radio compartido con STA
 
 static WiFiClient espClient;
 static PubSubClient mqttClient(espClient);
@@ -29,6 +38,13 @@ static const uint8_t MAX_INTENTOS_ANTES_DE_AP = 2;
 
 static bool modoFallbackAPActivo = true; // El AP está activo por defecto en modo dual AP+STA
 static TelemetriaInBeersa ultimaMedicionCache = {};
+static unsigned long marcaCacheMs = 0;     // millis() del último ciclo recibido por atenderServidorWebLocal()
+static bool hayDatoEnCache = false;        // false hasta el primer ciclo (antigüedad desconocida)
+
+// Variables extra a Ubidots (horas_func, racha_continua_h, ciclos_total, reinicios_falla): una vez cada HORAS_CADENCIA_PUBLICACION ciclos.
+// Si el MQTT está caído en el ciclo que toca, quedan pendientes y salen en cuanto haya enlace (sin bloquear nada).
+static bool extrasUbidotsPendientes = false;
+static uint32_t ultimoCicloExtrasEvaluado = 0;
 
 // Declaración forward
 static void configurarRutasServidorWeb();
@@ -268,13 +284,13 @@ static const char HTML_DASHBOARD[] PROGMEM = R"rawliteral(
                     <span>AP: %SSID_AP%</span>
                 </div>
                 <div class="pill">
-                    <span>🔑 Clave: %PASS_AP%</span>
-                </div>
-                <div class="pill">
                     <span>🌐 IP Local: %IP_LAN%</span>
                 </div>
                 <div class="pill">
                     <span>🕒 RTC DS1307: <strong id="val-reloj">%FECHA% %HORA%</strong></span>
+                </div>
+                <div class="pill">
+                    <span>⏱️ Funcionamiento: <strong id="val-horas">--</strong> h (racha continua <strong id="val-racha">--</strong> h) · dato hace <strong id="val-antig">--</strong> s</span>
                 </div>
             </div>
         </div>
@@ -380,6 +396,17 @@ static const char HTML_DASHBOARD[] PROGMEM = R"rawliteral(
             </div>
         </div>
 
+        <!-- Actualización de Firmware OTA (requiere usuario/clave de administrador) -->
+        <div class="actions-card">
+            <div class="actions-title">🛰️ Actualizar Firmware (OTA) • v%VERSION%</div>
+            <div class="subtitle" style="margin-bottom:6px;">Suba el paquete <code>.bee</code> firmado (se genera con <code>tools/ota_tool.py empaquetar</code>).</div>
+            <input type="file" id="fw-file" accept=".bee" style="color:var(--text-muted); font-size:12px; margin-bottom:10px;">
+            <div class="btn-grid">
+                <button onclick="subirFirmware()" class="btn btn-danger">⬆️ Subir firmware firmado</button>
+            </div>
+            <div id="fw-estado" class="subtitle" style="margin-top:8px;"></div>
+        </div>
+
         <!-- Tabla de Historial en Vivo -->
         <div class="history-card">
             <div class="actions-title">📊 Últimos Registros Biometeorológicos (MicroSD)</div>
@@ -423,12 +450,33 @@ static const char HTML_DASHBOARD[] PROGMEM = R"rawliteral(
             if (confirmMsg && !confirm(confirmMsg)) return;
             showToast("Ejecutando acción...");
             try {
-                const res = await fetch(url, { method: 'POST' });
+                const res = await fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'InBeersa' } });
                 const data = await res.json();
                 showToast(data.mensaje || "Acción completada con éxito");
                 setTimeout(cargarHistorial, 1500);
             } catch (e) {
                 showToast("Acción enviada al nodo.");
+            }
+        }
+
+        async function subirFirmware() {
+            const f = document.getElementById('fw-file').files[0];
+            const st = document.getElementById('fw-estado');
+            const H = { 'X-Requested-With': 'InBeersa' };
+            if (!f) { showToast("Seleccione un paquete .bee"); return; }
+            if (!confirm('¿Subir ' + f.name + ' (' + f.size + ' B) y reiniciar la estación?')) return;
+            try {
+                // 1) Pide credenciales antes de subir (el navegador las reutiliza para /api/ota)
+                const a = await fetch('/api/auth', { method: 'POST', headers: H });
+                if (!a.ok) { st.innerText = "Credenciales rechazadas o acceso no permitido (" + a.status + ")."; return; }
+                st.innerText = "Subiendo... no desconecte la estación.";
+                const fd = new FormData();
+                fd.append('firmware', f, f.name);
+                const res = await fetch('/api/ota', { method: 'POST', headers: H, body: fd });
+                const d = await res.json();
+                st.innerText = d.mensaje || ("Respuesta HTTP " + res.status);
+            } catch (e) {
+                st.innerText = "Error de conexión (la estación puede estar reiniciando).";
             }
         }
 
@@ -446,6 +494,9 @@ static const char HTML_DASHBOARD[] PROGMEM = R"rawliteral(
                 document.getElementById('val-caire').innerText = d.cAire.toFixed(1);
                 document.getElementById('val-uptime').innerText = d.uptime;
                 document.getElementById('val-reloj').innerText = d.fecha + " " + d.hora;
+                document.getElementById('val-horas').innerText = d.horasFuncRegla.toFixed(2);
+                document.getElementById('val-racha').innerText = d.rachaContinuaH.toFixed(2);
+                document.getElementById('val-antig').innerText = (d.antiguedadDatoS < 0) ? "--" : d.antiguedadDatoS;
             } catch(e) {}
         }
 
@@ -502,7 +553,6 @@ static String generarDashboardHTML() {
     html.replace("%UPTIME%", String(ultimaMedicionCache.uptimeSeg));
 
     html.replace("%SSID_AP%", FALLBACK_AP_SSID);
-    html.replace("%PASS_AP%", FALLBACK_AP_PASS);
     html.replace("%VERSION%", FIRMWARE_VERSION);
 
     if (WiFi.status() == WL_CONNECTED) {
@@ -518,14 +568,17 @@ static String generarDashboardHTML() {
 // RUTAS Y ENDPOINTS DEL SERVIDOR WEB LOCAL
 // =============================================================================
 static void configurarRutasServidorWeb() {
+    seguridadInicializar(servidorWeb);
+
     // 1. Dashboard Principal
     servidorWeb.on("/", HTTP_GET, []() {
+        seguridadCabeceras(servidorWeb, true);
         servidorWeb.send(200, "text/html", generarDashboardHTML());
     });
 
     // 2. API Telemetría en Vivo (JSON)
     servidorWeb.on("/api/telemetria", HTTP_GET, []() {
-        StaticJsonDocument<384> doc;
+        StaticJsonDocument<896> doc;
         doc["colmena"] = ultimaMedicionCache.colmena;
         doc["fecha"] = ultimaMedicionCache.fecha;
         doc["hora"] = ultimaMedicionCache.hora;
@@ -537,6 +590,16 @@ static void configurarRutasServidorWeb() {
         doc["lluvia"] = ultimaMedicionCache.llovio;
         doc["cAire"] = round(ultimaMedicionCache.cAire * 10.0f) / 10.0f;
         doc["uptime"] = millis() / 1000;
+        doc["horasFunc"] = round(((double)obtenerSegundosFuncionales() / 3600.0) * 100.0) / 100.0;
+        doc["arranques"] = obtenerConteoArranques();
+        // Campos AÑADIDOS (regla común de 2 h). Los anteriores no cambian.
+        EstadoHoras eh = horasObtener();
+        doc["horasFuncRegla"] = horasDesdeSegundos(eh.funcS);
+        doc["horasInterrup"] = horasDesdeSegundos(eh.interrupS);
+        doc["rachaContinuaH"] = horasDesdeSegundos(eh.rachaS);
+        doc["ciclosTotal"] = eh.ciclos;
+        doc["reiniciosFalla"] = eh.reiniciosFalla;
+        doc["antiguedadDatoS"] = hayDatoEnCache ? (long)((millis() - marcaCacheMs) / 1000UL) : -1L;
         doc["ipLocal"] = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : "192.168.4.1 (AP)";
         doc["wifiOk"] = (WiFi.status() == WL_CONNECTED);
         String json;
@@ -588,7 +651,7 @@ static void configurarRutasServidorWeb() {
     });
 
     // 6. Disparo de Prueba Bioacústica Manual (INMP441 - Bypass de compuerta)
-    servidorWeb.on("/api/test-audio", HTTP_ANY, []() {
+    servidorWeb.on("/api/test-audio", HTTP_POST, []() {
         if (semaforoGrabacionAudio != nullptr) {
             banderaAudioManualWeb = true; // Activar bypass de compuerta temporal
             xSemaphoreGive(semaforoGrabacionAudio);
@@ -599,23 +662,29 @@ static void configurarRutasServidorWeb() {
     });
 
     // 7. Forzar Sincronización NTP
-    servidorWeb.on("/api/sync-ntp", HTTP_ANY, []() {
+    servidorWeb.on("/api/sync-ntp", HTTP_POST, []() {
         bool ok = sincronizarRTCPorNTP();
         servidorWeb.send(200, "application/json", ok ? "{\"status\":\"ok\",\"mensaje\":\"RTC sincronizado con hora atómica.\"}" : "{\"status\":\"error\",\"mensaje\":\"Servidor NTP no respondió.\"}");
     });
 
     // 8. Purgar / Limpiar MicroSD
-    servidorWeb.on("/api/limpiar-sd", HTTP_ANY, []() {
+    servidorWeb.on("/api/limpiar-sd", HTTP_POST, []() {
+        if (!seguridadExigirAdmin(servidorWeb)) return; // Destructivo: AP-only + anti-CSRF + credenciales
         bool ok = limpiarRegistrosSD();
         servidorWeb.send(200, "application/json", ok ? "{\"status\":\"ok\",\"mensaje\":\"MicroSD purgada. Archivo data.json reinicializado.\"}" : "{\"status\":\"error\",\"mensaje\":\"Error al purgar MicroSD.\"}");
     });
 
     // 9. Reinicio Remoto de la Estación
-    servidorWeb.on("/api/reiniciar", HTTP_ANY, []() {
+    servidorWeb.on("/api/reiniciar", HTTP_POST, []() {
+        if (!seguridadExigirAdmin(servidorWeb)) return; // AP-only + anti-CSRF + credenciales
+        guardarHorasFuncionalesAhora();
         servidorWeb.send(200, "application/json", "{\"status\":\"ok\",\"mensaje\":\"Reiniciando estación InBeersa...\"}");
         delay(600);
         ESP.restart();
     });
+
+    // 10. OTA (POST /api/ota autenticado) e información de firmware (GET /api/info)
+    otaRegistrarRutas(servidorWeb);
 }
 
 // =============================================================================
@@ -638,11 +707,17 @@ void inicializarComunicaciones() {
     delay(100);
 
     // Iniciar SoftAP de campo
-    WiFi.softAP(FALLBACK_AP_SSID, FALLBACK_AP_PASS);
+    // WPA2-PSK, SSID visible (ocultarlo no aporta seguridad), canal heredado del STA, máx. AP_MAX_CLIENTES clientes.
+    if (!WiFi.softAP(FALLBACK_AP_SSID, FALLBACK_AP_PASS, 0, 0, AP_MAX_CLIENTES)) {
+        Serial.println("[AP-LOCAL][ERROR] No se pudo iniciar el SoftAP WPA2 (revise SECRET_AP_PASS).");
+    }
+    if (sizeof(FALLBACK_AP_PASS) - 1 < AP_CLAVE_MIN_RECOMENDADA) {
+        Serial.printf("[AP-LOCAL][SEC] ALERTA: la clave del AP tiene menos de %u caracteres; use una frase larga y aleatoria.\n",
+                      (unsigned)AP_CLAVE_MIN_RECOMENDADA);
+    }
     delay(100);
     Serial.println("\n[AP-LOCAL] ===================================================");
-    Serial.printf("[AP-LOCAL] Red Wi-Fi Directa : %s\n", FALLBACK_AP_SSID);
-    Serial.printf("[AP-LOCAL] Clave de Acceso   : %s\n", FALLBACK_AP_PASS);
+    Serial.printf("[AP-LOCAL] Red Wi-Fi Directa : %s (WPA2-PSK, max %u clientes)\n", FALLBACK_AP_SSID, AP_MAX_CLIENTES);
     Serial.printf("[AP-LOCAL] IP Directa Móvil  : http://%s/\n", WiFi.softAPIP().toString().c_str());
     Serial.println("[AP-LOCAL] ===================================================\n");
 
@@ -669,6 +744,9 @@ void inicializarComunicaciones() {
 void procesarComunicaciones() {
     // 1. Atender peticiones del servidor web (tanto en LAN como en AP)
     servidorWeb.handleClient();
+
+    // 1b. OTA: reinicio diferido y confirmación de imagen (independiente del estado STA)
+    otaProcesar();
 
     static bool wifiConectadoPrevio = false;
     static unsigned long ultimaSyncNTP = 0;
@@ -730,6 +808,8 @@ void procesarComunicaciones() {
 
 void atenderServidorWebLocal(const TelemetriaInBeersa &datos) {
     ultimaMedicionCache = datos;
+    marcaCacheMs = millis();
+    hayDatoEnCache = true;
 }
 
 String obtenerIPLocal() {
@@ -746,6 +826,16 @@ bool estaEnModoFallbackAP() {
 }
 
 bool publicarUbidotsMQTT(const TelemetriaInBeersa &datos) {
+    // Evaluar la cadencia de extras ANTES de mirar el enlace: si toca y no hay MQTT, queda pendiente.
+    EstadoHoras eh = horasObtener();
+    if (eh.ciclos != ultimoCicloExtrasEvaluado) {
+        ultimoCicloExtrasEvaluado = eh.ciclos;
+        if (horasTocaPublicar(eh.ciclos)) {
+            extrasUbidotsPendientes = true;
+        }
+    }
+
+    // Sin enlace: retorno inmediato (no bloquea el ciclo ni el WDT). El MQTT se reintenta en procesarComunicaciones().
     if (!mqttClient.connected()) {
         return false;
     }
@@ -753,24 +843,45 @@ bool publicarUbidotsMQTT(const TelemetriaInBeersa &datos) {
     char topic[64];
     snprintf(topic, sizeof(topic), "/v1.6/devices/%s", UBIDOTS_DEVICE_LABEL);
 
-    char buffer[256];
-    snprintf(buffer, sizeof(buffer),
-        "{\"temperatura_interna\":%.1f,\"humedad_interna\":%.1f,\"vpd_nido\":%.2f,\"actividad_pir\":%d,\"lluvia_evento\":%d}",
+    // Las 5 variables originales NO cambian (se publican cada ciclo). Solo se AÑADEN 4 cada ~1 h.
+    // Tamaño: base ~125 B + extras ~100 B < 384 B; PubSubClient tiene setBufferSize(512). Si algo truncara, se envía solo la base.
+    char buffer[384];
+    int n = snprintf(buffer, sizeof(buffer),
+        "{\"temperatura_interna\":%.1f,\"humedad_interna\":%.1f,\"vpd_nido\":%.2f,\"actividad_pir\":%d,\"lluvia_evento\":%d",
         datos.tempInterna, datos.humInterna, datos.vpdInterno, datos.pirDetectado, datos.llovio);
+    bool baseOk = (n > 0 && (size_t)n < sizeof(buffer) - 2);
+
+    bool conExtras = false;
+    if (baseOk && extrasUbidotsPendientes) {
+        int m = snprintf(buffer + n, sizeof(buffer) - n,
+            ",\"horas_func\":%.2f,\"racha_continua_h\":%.2f,\"ciclos_total\":%u,\"reinicios_falla\":%u",
+            horasDesdeSegundos(eh.funcS), horasDesdeSegundos(eh.rachaS), (unsigned)eh.ciclos, (unsigned)eh.reiniciosFalla);
+        if (m > 0 && (size_t)(n + m) < sizeof(buffer) - 2) {
+            n += m;
+            conExtras = true;
+        }
+    }
+    if (!baseOk) {
+        return false; // Imposible con estos formatos; defensivo ante cambios futuros
+    }
+    buffer[n] = '}';
+    buffer[n + 1] = '\0';
 
     bool ok = mqttClient.publish(topic, buffer);
     if (ok) {
-        Serial.printf("[UBIDOTS] Datos telemetrizados con éxito: %s\n", buffer);
+        if (conExtras) extrasUbidotsPendientes = false;
+        Serial.printf("[UBIDOTS] Datos telemetrizados con éxito (%s): %s\n", conExtras ? "con horas" : "base", buffer);
     }
     return ok;
 }
 
 bool publicarHiveMQFallback(const TelemetriaInBeersa &datos, char *jsonBufferOut, size_t bufferSize) {
+    double horasFunc = (double)obtenerSegundosFuncionales() / 3600.0;
     snprintf(jsonBufferOut, bufferSize,
-        "{\"colmena\":\"%s\",\"Fecha\":\"%s\",\"Hora\":\"%s\",\"TempI\":%.1f,\"HumedadI\":%.1f,\"VPD\":%.2f,\"PIR\":%d,\"PIR_Tot\":%u,\"Lluvia\":%d,\"Uptime\":%u,\"DHT_OK\":%d,\"FW\":\"%s\"}",
+        "{\"colmena\":\"%s\",\"Fecha\":\"%s\",\"Hora\":\"%s\",\"TempI\":%.1f,\"HumedadI\":%.1f,\"VPD\":%.2f,\"PIR\":%d,\"PIR_Tot\":%u,\"Lluvia\":%d,\"Uptime\":%u,\"HorasFunc\":%.2f,\"DHT_OK\":%d,\"FW\":\"%s\"}",
         datos.colmena, datos.fecha, datos.hora,
         datos.tempInterna, datos.humInterna, datos.vpdInterno,
         datos.pirDetectado, datos.eventosPIRTotal, datos.llovio,
-        datos.uptimeSeg, datos.dhtInternoOk ? 1 : 0, FIRMWARE_VERSION);
+        datos.uptimeSeg, horasFunc, datos.dhtInternoOk ? 1 : 0, FIRMWARE_VERSION);
     return true;
 }

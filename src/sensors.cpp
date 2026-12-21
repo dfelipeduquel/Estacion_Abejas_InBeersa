@@ -16,6 +16,10 @@ static DHT dhtInterno(PIN_DHT_INTERNO, DHT22);
 static DHT dhtExterno(PIN_DHT_EXTERNO, DHT22);
 static RTC_DS1307 rtc;
 
+// true si el RTC se ajustó a la hora de COMPILACIÓN (estaba detenido) y aún no hubo NTP: su hora no es confiable
+// para el contador de horas (regla común). Se limpia al sincronizar por NTP.
+static bool rtcAjustadoPorCompilacion = false;
+
 // Variable de estado para el filtro EMA de gas
 static float ema_gas = -1.0f;
 static const float ALPHA_EMA_GAS = 0.2f;
@@ -73,6 +77,7 @@ bool inicializarSensores() {
         if (!rtc.isrunning()) {
             Serial.println("[ALERTA] RTC detenido. Sincronizando con tiempo de compilación.");
             rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
+            rtcAjustadoPorCompilacion = true;
         }
         Serial.println("[OK] RTC DS1307 en línea y operativo.");
         setLedErrorRTC(false);
@@ -247,6 +252,19 @@ bool obtenerTimestampRTCArchivo(char *fechaDir, size_t fechaDirLen, char *timest
     return true;
 }
 
+bool obtenerEpochRTC(uint32_t &epoch) {
+    epoch = 0;
+    if (rtcAjustadoPorCompilacion || !rtc.isrunning()) {
+        return false;
+    }
+    DateTime now = rtc.now();
+    if (now.year() < 2024) {
+        return false;
+    }
+    epoch = now.unixtime();
+    return true;
+}
+
 bool sincronizarRTCPorNTP() {
     Serial.println("[NTP] Sincronizando RTC con pool.ntp.org...");
     configTime(-5 * 3600, 0, "pool.ntp.org", "time.google.com");
@@ -264,6 +282,7 @@ bool sincronizarRTCPorNTP() {
                         timeinfo.tm_min,
                         timeinfo.tm_sec));
 
+    rtcAjustadoPorCompilacion = false;
     Serial.println("[OK] RTC sincronizado con servidor atómico.");
     return true;
 }

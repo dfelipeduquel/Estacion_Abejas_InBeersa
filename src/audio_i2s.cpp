@@ -8,6 +8,7 @@
 #include "storage.h"
 #include "sensors.h"
 #include "hmi.h"
+#include "ota.h"
 #include <driver/i2s.h>
 #include <SD.h>
 
@@ -93,6 +94,11 @@ bool grabarAudioWAV(TipoGrabacionAudio tipo, const char *fechaHoraStr) {
         if (!inicializarAudioI2S()) {
             return false;
         }
+    }
+
+    if (otaEnCurso()) {
+        Serial.println("[AUDIO] Ráfaga omitida: actualización OTA en curso.");
+        return false;
     }
 
     if (!esSDDisponible()) {

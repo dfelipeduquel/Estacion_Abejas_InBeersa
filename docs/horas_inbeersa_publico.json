@@ -1,0 +1,18 @@
+{
+  "version_esquema": 1,
+  "proyecto": "InBeersa",
+  "regla": "hueco <= 2 h = funcionamiento; > 2 h = interrupcion (no cuenta)",
+  "corte": "2026-12-21T16:05:12-05:00",
+  "ultimo_dato_medido": "2026-12-19T08:13:42-05:00",
+  "horas_total": 299.2,
+  "horas_total_s": 1077115,
+  "horas_con_dato": 243.34,
+  "horas_declaradas": 55.86,
+  "continuidad_declarada": true,
+  "racha_continua_h": 217.01,
+  "racha_continua_s": 781229,
+  "racha_inicio": "2026-12-12T15:04:43-05:00",
+  "primer_dato": "2026-11-12T13:12:39-05:00",
+  "validez_s": 7200,
+  "nota": "Cifras al corte indicado. Si continuidad_declarada es true, las horas declaradas no tienen dato medido. Si ahora - corte > validez_s y Ubidots no confirma actividad reciente, mostrar 'ultima confirmacion' y no seguir contando."
+}

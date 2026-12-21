@@ -1,0 +1,22 @@
+{
+  "estacion": "InBeersa",
+  "dispositivo_ubidots": "inbeersa-nodo01",
+  "descartar_antes": "2026-11-12T00:00:00",
+  "fuentes": [
+    {
+      "id": "sd-2026-12-19",
+      "tipo": "sd_ndjson",
+      "archivo": "2026-12-12_a_19_Despliegue_Continuo_161h/inbeersa_data_2026-12-19.json",
+      "zona": "local"
+    }
+  ],
+  "continuidad_declarada": [
+    {
+      "desde": "2026-12-19T08:13:42",
+      "hasta": "2026-12-21T16:05:12",
+      "por": "Daniel Felipe Duque Lizarralde",
+      "declarado_el": "2026-12-21T16:05:12-05:00",
+      "texto": "Declaracion verbal en la sesion: la estacion siguio funcionando de corrido, sin interrupciones, hasta el momento de la declaracion. Sin registros medidos que lo respalden."
+    }
+  ]
+}

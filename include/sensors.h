@@ -18,6 +18,8 @@ float calcularVPD(float temperatura, float humedadRelativa);
 bool actualizarHoraRTC(TelemetriaInBeersa &datos);
 bool obtenerTimestampRTCArchivo(char *fechaDir, size_t fechaDirLen, char *timestampStr, size_t timestampStrLen);
 bool sincronizarRTCPorNTP();
+/** Epoch (hora local del RTC) si es confiable: RTC corriendo, año >= 2024 y no ajustado a la hora de compilación. */
+bool obtenerEpochRTC(uint32_t &epoch);
 void configurarInterrupcionesHardware();
 
 // Manejadores ISR rápidos
